@@ -1,0 +1,48 @@
+PROPRIETARY SOFTWARE LICENSE
+============================
+
+Copyright (c) 2026 Md. Shishir Hossain. All rights reserved.
+
+1. OWNERSHIP
+   This software — including its source code, page templates, admin panel,
+   design system, and all other original components authored by the copyright
+   holder (collectively, the "Software") — is the exclusive intellectual
+   property of Md. Shishir Hossain (the "Developer"). It is licensed, not
+   sold. The Developer retains all copyright and ownership at all times.
+
+2. LICENSE GRANTED TO A CLIENT
+   Where the Developer delivers the Software to a client, that client is
+   granted a non-exclusive, non-transferable, perpetual license to use the
+   Software solely to operate the client's own website. This license does NOT
+   transfer ownership or copyright of the Software to the client.
+
+   Content the client provides — their name, logo, text, images, and other
+   material — remains the property of the client. The reusable Software that
+   renders and manages that content remains the property of the Developer.
+
+3. RESTRICTIONS ON A LICENSED CLIENT
+   Unless separately agreed in writing, a licensed client may not: resell,
+   redistribute, sublicense or re-package the Software as a template or
+   product; remove or obscure copyright, authorship or developer-credit
+   notices; or transfer the license to a third party.
+
+4. RESERVED RIGHTS OF THE DEVELOPER
+   The Developer may reuse, adapt, rebrand, license and resell the Software
+   (and any part of it) to other clients or as a commercial template, without
+   restriction and without any obligation to any licensed client.
+
+5. THIRD-PARTY COMPONENTS
+   The Software is built on open-source components (including the Laravel
+   framework, the Filament admin toolkit, Spatie packages, and web fonts),
+   each distributed under its own license (predominantly the MIT License).
+   Those components remain governed by their respective licenses, and their
+   copyright notices are retained. This LICENSE applies only to the original
+   work authored by the Developer, not to those third-party components.
+
+6. NO WARRANTY
+   The Software is provided "as is", without warranty of any kind, express or
+   implied. The Developer is not liable for any claim, damage or other
+   liability arising from the use of the Software.
+
+For licensing enquiries, contact the Developer:
+   Md. Shishir Hossain — https://github.com/mdshishirhossain05

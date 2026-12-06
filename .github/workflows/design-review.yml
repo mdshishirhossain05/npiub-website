@@ -1,0 +1,49 @@
+name: Design review
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    env:
+      APP_ENV: local
+      APP_URL: http://127.0.0.1:8173
+      QUEUE_CONNECTION: sync
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: gd, exif, intl, pdo_sqlite, zip, bcmath
+          coverage: none
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: composer install --prefer-dist --no-progress --no-interaction
+      - run: npm ci && npm run build
+      - name: Prepare isolated review database
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+          touch database/database.sqlite
+          php artisan migrate --force
+          php artisan db:seed --class=ReviewDepartmentSeeder --force
+          php artisan db:seed --force
+          php artisan db:seed --class=ShowcaseContentSeeder --force
+          php artisan storage:link
+      - name: Review layouts and sitemap
+        run: |
+          npm install --prefix "$RUNNER_TEMP/ui-tools" --no-audit --ignore-scripts playwright-core@1.56.1
+          php artisan serve --host=127.0.0.1 --port=8173 > "$RUNNER_TEMP/web.log" 2>&1 &
+          for i in {1..30}; do curl -fsS "$APP_URL" -o /dev/null && break; sleep 1; done
+          NODE_PATH="$RUNNER_TEMP/ui-tools/node_modules" CHROME="$(command -v google-chrome)" node tests/Browser/design-review.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: NPIUB-design-review
+          path: design-review/
+          retention-days: 30

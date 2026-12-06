@@ -1,0 +1,1007 @@
+================================================================================
+NPIUB WEBSITE - CURRENT IMPLEMENTATION AUDIT & STATUS REPORT
+================================================================================
+
+Repository      : mdshishirhossain05/npiubweb
+Branch audited  : main
+Commit audited  : 28ff0f6  "The last two leftovers (#137)"
+Date of audit   : 28 October 2026
+Mode            : INSPECTION ONLY. No application file, stylesheet, template,
+                  configuration, dependency, database row, Git ref or
+                  deployment setting was modified. The only filesystem change
+                  made during this task is the creation of this report file.
+
+A NOTE ON WHO DID THE WORK
+--------------------------
+The 17 commits examined in section C were authored during this same working
+session, by me, under the original NPIUB Master Prompt. This audit is
+therefore partly self-assessment. I have tried to counter that by re-running
+every measurement against the current tree rather than quoting earlier
+results from memory, and by stating plainly where evidence is absent. Where
+this audit contradicts something I said earlier in the session, the
+contradiction is called out explicitly (see A.3 and F.1).
+
+
+================================================================================
+A. EXECUTIVE SUMMARY
+================================================================================
+
+A.1  What the project is
+
+A Laravel 12 application serving the public website of NPI University of
+Bangladesh, with a Filament 4 admin panel behind it. The public site is
+server-rendered Blade with Tailwind CSS 4 and a small amount of Alpine.js;
+three components are Livewire. It is built with Vite and deployed to shared
+hosting (HostGator / cPanel) by way of a generated `deploy` branch.
+
+A.2  What state it is in
+
+The working tree is clean. There is nothing uncommitted, nothing stashed, and
+no open pull request. The last CI run on `main` passed: Pint clean, PHPStan
+(Larastan level 5) clean, and 718 Pest tests passing with 2,749 assertions.
+
+The redesign work is substantial and is committed: 17 pull requests merged,
+85 files changed, 3,959 insertions against 997 deletions, with no new runtime
+dependency added or removed.
+
+The honest characterisation of the work is this: it is strong on
+*systematisation, correctness and accessibility*, and it is weak on
+*art direction and photography*. Four design scales (spacing, radius,
+elevation, type) now exist where there were none; six genuine functional bugs
+were found and fixed; the accessibility and interaction-state work is
+measured rather than claimed. But the single largest visual element on the
+site - the hero photography - is still the stock imagery that shipped with the
+demo seeder, and no one has yet looked at the rendered site to say whether it
+reads as an official university.
+
+A.3  A correction to something I told you earlier
+
+Earlier in this session I told you the `deploy` branch was "130+ commits
+behind main" and that none of this work had reached staging. **That was
+wrong.** I reached it by counting commits unique to main's history
+(`git log origin/deploy..origin/main`), which is meaningless here, because the
+`deploy` branch keeps a separate append-only history in which each commit
+re-materialises the entire source tree plus compiled assets.
+
+Verified during this audit:
+
+  - `origin/deploy` tip is `8244ef3  "build: compiled assets for 28ff0f6"`,
+    which names main's current tip.
+  - `git diff origin/main origin/deploy -- ':!public/build'` is **empty**.
+    The source trees are identical.
+  - `.github/workflows/deploy-assets.yml` rebuilds and republishes `deploy`
+    automatically on every push to `main`.
+
+So every change in this report is already on the branch cPanel pulls from.
+Nothing needs to be pushed before you can look at it on staging.
+
+A.4  The three things that matter most now
+
+  1. Nobody has looked at the rendered site. All visual verification in this
+     work was done against hand-assembled static HTML using the real compiled
+     stylesheet - never against the real application, which cannot be booted
+     in this environment (see section I).
+  2. The hero photography is demo imagery.
+  3. Three design decisions are waiting on you, not on me (see H.2).
+
+
+================================================================================
+B. ACTUAL TECHNOLOGY STACK
+================================================================================
+
+All versions below are read from composer.lock and package.json, not from
+version ranges in composer.json.
+
+B.1  Backend
+
+  PHP requirement           ^8.2                     (composer.json)
+  laravel/framework         v12.62.0                 (composer.lock)
+  filament/filament         v4.11.7
+  livewire/livewire         v3.8.2                   (transitive, via Filament)
+  spatie/laravel-medialibrary   11.23.1
+  spatie/laravel-permission     6.25.0
+  spatie/laravel-activitylog    4.12.3
+  filament/spatie-laravel-media-library-plugin  ^4.0
+
+  Dev: pestphp/pest ^3.8, larastan/larastan ^3.0, laravel/pint ^1.24,
+       phpunit/phpunit ^11.5, mockery, collision, faker, pail, sail.
+
+B.2  Frontend
+
+  Templating        Blade. 27 page templates under resources/views/pages,
+                    42 components under resources/views/components, one
+                    shared layout at resources/views/components/layouts/app.blade.php.
+  Livewire          3 components (app/Livewire), 3 matching views. Used for
+                    the site search, the faculty/staff directory, and the
+                    admission inquiry form.
+  Alpine.js         Used via inline x-data in Blade. NOT imported in
+                    resources/js/app.js - a comment at the top of that file
+                    records that Alpine comes from Livewire's own bundle, to
+                    avoid loading a second instance. See B.4.
+  Styling           Tailwind CSS 4, via @tailwindcss/vite, plus one large
+                    hand-written stylesheet: resources/css/app.css, 3,132
+                    lines. @tailwindcss/typography is used for article prose.
+                    There is no second CSS framework. No Bootstrap.
+  Build             Vite 7 with laravel-vite-plugin 2. Entries:
+                    resources/css/app.css and resources/js/app.js
+                    (vite.config.js). No Laravel Mix.
+  Fonts             @fontsource packages, imported from resources/js/app.js
+                    (lines ~494-515). Vite extracts them into a second CSS
+                    file which @vite links alongside the main stylesheet, so
+                    font CSS is not blocked behind JS execution.
+
+B.3  Build output, as currently present in public/build (gitignored, not
+     committed; CI regenerates it)
+
+  app-maK9oxJy.css      200.2 KB    main stylesheet
+  app-zdEiBWgN.css       24.3 KB    font-face CSS from the JS entry
+  app-B7U8zFQW.js        55.3 KB    application JS
+  118 font files        2,309.7 KB  all weights and unicode subsets
+
+  Note on the font figure: 2.3 MB is what is *deployed*, not what a reader
+  downloads. @fontsource files are split by unicode-range, so a browser
+  fetches only the subsets it needs. The per-visit cost was not measured.
+
+B.4  Declared dependencies that are NOT actually used
+
+  The audit brief asked specifically not to assume a manifest entry is live.
+  Checked by grep against resources/:
+
+    alpinejs                     declared in package.json "dependencies";
+                                 never imported. Alpine is supplied by
+                                 Livewire's bundle.
+    @fontsource/hind-siliguri    declared; not imported
+    @fontsource/inter            declared; not imported
+    @fontsource/source-serif-4   declared; not imported
+    @fontsource/space-grotesk    declared; not imported
+
+  Impact: LOW. Vite only bundles what is imported, so none of these reach the
+  browser. The cost is repository and `npm ci` install size, and the
+  misleading impression that the site uses eight typefaces when it uses four
+  (Newsreader, Libre Franklin, Noto Serif Bengali, Noto Sans Bengali).
+
+B.5  Routes
+
+  35 GET routes and 2 POST routes in routes/web.php. The final GET route is a
+  catch-all `/{slug}` serving editor-managed pages. Full list in section D.
+
+
+================================================================================
+C. WORK COMPLETED SO FAR
+================================================================================
+
+C.1  Scope, from Git
+
+  Baseline taken as commit 19cebee, the last merge before the Master Prompt
+  work began.
+
+    git diff --stat 19cebee..origin/main
+      85 files changed, 3,959 insertions(+), 997 deletions(-)
+    17 commits (all squash-merged pull requests, #121 to #137)
+
+  No file is uncommitted. `git status --porcelain` is empty and there are no
+  stashes, so there is no in-progress work to preserve.
+
+C.2  The pull requests
+
+  #121  Twenty-four templates, nine content widths
+        Replaced 9 ad-hoc content widths with two measures (.wrap at 1200px,
+        .wrap-read at 760px) plus a .page vertical rhythm, across 24 page
+        templates, the masthead, footer, page header and error pages.
+
+  #122  The Academics page becomes a prospectus
+        Replaced a 3-column card grid of 5 departments with an editorial
+        list. Each programme is now a link to its own page, with degree,
+        level, duration and credits. Previously the programme names were
+        plain text and nothing on the page linked to the programme pages.
+        Added Program::levelLabel(), removing repeated ucfirst($program->level).
+
+  #123  Two lists people come to in order to find one thing
+        Downloads: the generic page-outline icon replaced by the file's
+        extension set in type, with size and date added; the bordered box per
+        group removed. Notices: year landmarks added, with a separate
+        heading for the important run (which sorts out of chronological
+        order); the attachment marker changed from "File" to format + size.
+
+  #124  One article page, used twice
+        Extracted <x-ui.article-head> and <x-ui.article-foot>, shared by the
+        news and research article pages, which had drifted apart. News gained
+        a byline, a standfirst (from an `excerpt` field it stored but never
+        displayed), an author card and a way back. Both gained reading time
+        and an 18px reading size. Fixed a latent bug: the related-stories
+        loop shadowed $article.
+
+  #125  A pass against WCAG 2.2 AA, measured rather than read
+        Three dark-scheme contrast failures fixed (white on --green measured
+        2.54:1); two unnamed search fields named; two honeypot inputs hidden
+        from screen readers; one target grown past 24x24px. Later in the same
+        branch: a pause control for the announcement ticker (WCAG 2.2.2,
+        Level A - it previously paused only on hover), reduced-motion stops
+        for two animations that lacked them, and the duplicated ticker
+        notices hidden from screen readers and from tab order.
+
+  #126  The two pages that ask you to do something
+        Admissions now shows the application deadline (a column that existed
+        and was never displayed) on open programmes only. Phone and email
+        made tappable on the contact page, admissions card and footer via a
+        new App\Support\Dial.
+
+  #127  A number is a fact, not an animation
+        Removed the count-up. On department pages the markup emitted a
+        literal `0` for JavaScript to overwrite, so a page whose JS had not
+        arrived reported zero students, zero teachers and zero laboratories.
+        1.3 kB of JS removed with it.
+
+  #128  The footer was still speaking the old colour
+        Five hand-written blue-greys left over from a navy chrome, four of
+        them below 4.5:1 on the light footer. Replaced with the existing
+        --on-chrome / --on-chrome-soft tokens.
+
+  #129  docs/redesign-report.md added.
+
+  #130  Nobody speaks for the Vice-Chancellor but the Vice-Chancellor
+        The home page printed an invented message under a named leader's real
+        name, title and photograph when none had been written. Removed. Also
+        folded the home page's last nine ad-hoc widths onto .wrap.
+
+  #131  A faculty has a page
+        Faculties had four editable fields (summary, vision, mission, cover)
+        and no public page at all. Added /academics/{faculty:slug}, linked
+        from the Academics index and listed in the sitemap.
+
+  #132  The last field nobody was reading
+        A schema-wide scan for columns no template or controller reads found
+        one more: an alumnus's WhatsApp number. Now shown, via Dial::whatsapp().
+
+  #133  A scale, not a heap
+        25 distinct corner radii and 17 transition durations reduced to 6 and
+        3. Measured drift: 5 rules -2px, 24 unchanged, 12 +1px, 28 +2px.
+
+  #134  Three elevations + the type scale
+        44 distinct box-shadows reduced to three elevation tokens with a tint
+        that follows the page. 98 distinct font sizes reduced to a 10-step
+        scale; 266 declarations migrated, 154 of 270 uses moving under half a
+        pixel.
+
+  #135  The crest, at the size it is drawn
+        The logo was served at 1,606px / 331 KB in 34 places, including a
+        74px masthead mark. Two sized copies generated (18 KB, 112 KB) and
+        selected by App\Support\Crest.
+
+  #136  The states a control has
+        A focus ring for every link, button and disclosure (previously 145
+        :hover rules against 11 :focus-visible); disabled-control styling,
+        which did not exist; and a double-submit guard on the contact form,
+        which had no loading state.
+
+  #137  The last two leftovers
+        The masthead utility strip moved onto .wrap; Laravel's unused
+        welcome.blade.php removed.
+
+C.3  New application code
+
+  app/Support/Crest.php          picks the crest file by drawn size
+  app/Support/Dial.php           tel: / mailto: / wa.me from free text
+  app/Support/FileKind.php       file extension as a reader's label
+  app/Support/ReadingTime.php    article length in minutes
+  app/Support/OfficeRank.php     (pre-existing in baseline)
+  resources/views/components/ui/article-head.blade.php
+  resources/views/components/ui/article-foot.blade.php
+  resources/views/pages/faculty-overview.blade.php
+  public/images/logo-160.png, logo-640.png
+  database/migrations/2026_10_27_000001_the_academics_page_stops_counting_faculties_out_loud.php
+
+C.4  What appears unchanged from the original application
+
+  The Filament admin panel's resource and form definitions are largely
+  untouched by this work (one import added in five files for Crest). The
+  models, migrations, seeders, authentication, media-library configuration
+  and the routing structure are as they were, apart from the one added
+  faculty route and the one added migration.
+
+C.5  Functionality removed or replaced
+
+  Only three removals, all deliberate and each covered by a test:
+
+    - the statistics count-up animation (#127)
+    - the invented leadership messages (#130)
+    - welcome.blade.php, Laravel's starter page, which nothing routed to (#137)
+
+  No route was removed. No model, field or admin capability was removed.
+
+
+================================================================================
+D. PAGE-BY-PAGE STATUS
+================================================================================
+
+IMPORTANT: every status below is derived from reading route definitions,
+controllers and templates, and from the passing feature tests that request
+these URLs through Laravel's test HTTP kernel in CI. **No page in this list
+was opened in a browser during this audit.** See section I.
+
+Legend
+  CODE-VERIFIED  route + controller + template exist; a CI test requests the
+                 URL and asserts a 200 and expected content
+  CODE-ONLY      route + template exist; no specific test found for the page
+  CONTENT-GAP    implemented, but the content behind it is incomplete
+
+  Route                          Template                     Status
+  -----------------------------  ---------------------------  -------------
+  /                              pages/home.blade.php         CODE-VERIFIED
+  /academics                     pages/academics.blade.php    CODE-VERIFIED
+  /academics/{faculty}           pages/faculty-overview       CODE-VERIFIED
+  /departments/{department}      pages/department.blade.php   CODE-VERIFIED
+  /programmes/{program}          pages/program.blade.php      CODE-ONLY
+  /academic-calendar             pages/academic-calendar      CODE-ONLY
+  /admissions                    pages/admissions.blade.php   CODE-VERIFIED
+  /tuition-fees                  pages/tuition-fees           CODE-ONLY
+  /financial-aid                 pages/financial-aid          CODE-ONLY
+  /admission-undergraduate       pages/admission-level        CODE-ONLY
+  /admission-graduate            pages/admission-level        CODE-ONLY
+  /faculty                       pages/faculty/index          CODE-VERIFIED
+  /faculty/deans                 pages/faculty/index          CODE-VERIFIED
+  /administration                pages/faculty/index          CODE-VERIFIED
+  /faculties/{person}            pages/faculty/show           CODE-VERIFIED
+  /officers|offices|advisers/{p} pages/faculty/show           CODE-ONLY
+  /notices                       pages/notices/index          CODE-VERIFIED
+  /notices/{notice}              pages/notices/show           CODE-ONLY
+  /news                          pages/news/index             CODE-VERIFIED
+  /news/{news}                   pages/news/show              CODE-VERIFIED
+  /events                        pages/events/index           CODE-VERIFIED
+  /events/{event}                pages/events/show            CODE-ONLY
+  /research                      pages/research/index         CODE-VERIFIED
+  /research/{research}           pages/research/show          CODE-VERIFIED
+  /alumni                        pages/alumni/index           CODE-VERIFIED
+  /alumni/{alumnus}              pages/alumni/show            CODE-VERIFIED
+  /galleries                     pages/gallery/index          CODE-VERIFIED
+  /galleries/{album}             pages/gallery/show           CODE-ONLY
+  /downloads                     pages/downloads/index        CODE-VERIFIED
+  /contact                       pages/contact.blade.php      CODE-VERIFIED
+  /search                        pages/search.blade.php       CODE-VERIFIED
+  /{slug}  (editor pages)        pages/page.blade.php         CODE-VERIFIED
+  /sitemap.xml                   (XML view)                   CODE-VERIFIED
+
+D.1  Notable page-level observations
+
+  Home (pages/home.blade.php)
+    Structure: hero slider, statistics plinth, welcome, leadership messages,
+    academics carousel, news, research, events, alumni, gallery, closing
+    band. All sections are conditional on data being present. Now entirely on
+    .wrap; no template-level width remains. The leadership section will not
+    render at all until a real message is entered in the panel - this is
+    correct behaviour after #130 but will look like a missing section on
+    first view.
+
+  Academics (pages/academics.blade.php)
+    Rewritten as an editorial prospectus. Each faculty heading links to the
+    new faculty page; each programme links to its own page. Strong match to
+    Master Prompt section 6C.
+
+  Faculty overview (pages/faculty-overview.blade.php)
+    New. Hero with cover, vision/mission, dean card, department list. Every
+    block is conditional, so a faculty with nothing written shows only its
+    name and departments.
+
+  Article pages (news/show, research/show)
+    Now share article-head and article-foot. Reading measure is 760px with
+    18px body; this was measured at 67 characters per line in Chromium
+    against the compiled CSS.
+
+  Admissions (pages/admissions.blade.php)
+    Four-step process, programme list with deadlines, inquiry form (Livewire),
+    office card, required documents, fees and aid links. Covers the Master
+    Prompt's admissions checklist with the exception of explicit published
+    deadlines for programmes where the university has not entered one.
+
+  Contact (pages/contact.blade.php)
+    Address, phone, email, hours, socials, map embed, form with per-field
+    validation display and a submit guard.
+
+  CONTENT-GAP: `admission-eligibility` is seeded as a hidden page with a
+  title and no body (database/seeders/PageSeeder.php, hiddenPages()). It is
+  unlinked from the menu, so it is reachable only by direct URL.
+
+
+================================================================================
+E. UI/UX QUALITY AUDIT - 15 DIMENSIONS
+================================================================================
+
+A general caveat applies to every dimension below: no dimension that depends
+on seeing the rendered site is marked "verified good" on the strength of
+source code alone.
+
+--------------------------------------------------------------------------
+E.1  Institutional identity and visual distinctiveness
+     Status      PARTIALLY SATISFACTORY
+     Evidence    public/images/logo.png sampled directly (1606x1480 RGBA);
+                 colour tokens read from resources/css/app.css :root.
+     Findings    The crest's own colours were measured during #135: shield
+                 #006c3c, banner #d82418, ribbon #242478. The site's --green
+                 is #0d6b3c, i.e. the shield to within a few points, so the
+                 primary colour is genuinely taken from the mark.
+                 However: --gold (#c9a227), the site's supporting colour,
+                 does not appear in the crest at all. The crest's supporting
+                 colours are its red and its blue. --crimson (#8f2b1f) is a
+                 much darker red than the crest's, which is defensible
+                 because the crest red reaches only ~4:1 on the page ground
+                 and would fail AA as text.
+     Impact      MEDIUM
+     Confidence  HIGH on the measurements; LOW on whether the result "feels
+                 institutional", which requires rendered evidence.
+
+--------------------------------------------------------------------------
+E.2  Visual hierarchy and page composition
+     Status      NOT VERIFIED (code suggests improvement; not seen rendered)
+     Evidence    resources/css/app.css section-header rules (.sec-h,
+                 .sec-h--lead, .sec-h--quiet); 0 templates carrying their own
+                 width; .wrap / .wrap-read / .page rhythm.
+     Findings    Three deliberate weights of section header exist, and the
+                 two content measures are now universal. The ratio of card
+                 rules (44) to editorial-list rules (35) suggests cards are
+                 no longer the only device, which was a specific Master
+                 Prompt complaint. None of this is proof of good composition.
+     Impact      HIGH
+     Confidence  LOW
+
+--------------------------------------------------------------------------
+E.3  Typography, readability and spacing
+     Status      VERIFIED GOOD (systematically), NOT VERIFIED (aesthetically)
+     Evidence    267 font-size declarations now use var(--fs-*); the 10-step
+                 scale is defined on :root; tests/Feature/TheTypeScaleTest.php
+                 sweeps the file for any hand-typed size in the scale's range.
+     Findings    Before this work: 98 distinct font sizes across 321
+                 declarations with no token at all, including ten sizes
+                 between .72rem and .88rem. Now 10 steps. Two sizes stay off
+                 the scale with the reason written beside them - the
+                 masthead wordmark, and the 18px article reading size
+                 measured at 67 characters per line. Display sizes above
+                 1.95rem and 27 responsive clamp() headings are deliberately
+                 not on the scale.
+                 Bengali typography: Noto Serif Bengali and Noto Sans Bengali
+                 are loaded and set in --font-serif / --font-bengali, and a
+                 rule disables justification and hyphenation for :lang(bn),
+                 because Bengali does not hyphenate. This is correct in
+                 principle but has not been seen rendered with real Bengali
+                 copy.
+     Impact      HIGH
+     Confidence  HIGH on the system; LOW on how it looks.
+
+--------------------------------------------------------------------------
+E.4  Colour system and component consistency
+     Status      VERIFIED GOOD
+     Evidence    Re-run during this audit: a sweep resolving every rule in
+                 app.css that sets both a colour and a background, in both
+                 the light and dark schemes, reports 0 pairs under 4.5:1.
+                 tests/Feature/PaletteContrastTest.php runs the same sweep in
+                 CI; FooterSpeaksGreenTest forbids any hex literal in the
+                 footer.
+     Findings    Light and dark token sets are complete and every text/
+                 background pair the sweep can resolve passes AA. Four
+                 scales (width, radius, elevation, type) are tokenised.
+     Limitation  The sweep only sees rules that set colour AND background in
+                 the same block. A rule that sets only a colour and inherits
+                 its background is invisible to it - this is how the footer
+                 and ticker faults escaped. Those two were checked by hand;
+                 a future rule of that shape would not be caught.
+     Impact      HIGH
+     Confidence  HIGH
+
+--------------------------------------------------------------------------
+E.5  Header, navigation, dropdowns, mobile menu
+     Status      PARTIALLY SATISFACTORY
+     Evidence    resources/views/components/site/navbar.blade.php;
+                 .site-mast rules in app.css; tests/Feature/MastheadScrollTest.php.
+     Findings    The sticky masthead uses native position:sticky with a
+                 negative top, so the menu row parks above the window and no
+                 gap can open when scrolling back up - a previous transform
+                 approach produced a measured 120px gap. aria-expanded is
+                 correctly bound on the burger and on each nav disclosure.
+                 The mobile drawer is a sibling of the header.
+     Not verified  Dropdown open/close behaviour, touch interaction, and the
+                 drawer's focus trap were not exercised. There is no test
+                 asserting that focus is contained in the open drawer, and I
+                 found no focus-trap code in the navbar component.
+     Impact      HIGH
+     Confidence  MEDIUM
+
+--------------------------------------------------------------------------
+E.6  Hero section and primary calls to action
+     Status      NEEDS IMPROVEMENT (content), NOT VERIFIED (composition)
+     Evidence    resources/views/components/hero.blade.php;
+                 database/seeders/media/showcase/hero-*.jpg measured directly.
+     Findings    Engineering is good: the hero image is a real <img> rather
+                 than a CSS background, the first slide carries
+                 fetchpriority="high" loading="eager", later slides are lazy,
+                 srcset/sizes are emitted where a record has multiple widths,
+                 and decoding="async" is set.
+                 Content is not: the six shipped hero images are
+                 1920x940 at ~200 KB each and are demo/stock photographs from
+                 the showcase seeder, not NPIUB campus photography. 1920px is
+                 also below the 2560px that a wide desktop hero wants.
+     Impact      CRITICAL (this is the first thing any visitor sees)
+     Confidence  HIGH on the files; LOW on how the hero composes.
+
+--------------------------------------------------------------------------
+E.7  Images, quality, cropping, presentation
+     Status      PARTIALLY SATISFACTORY
+     Evidence    public/images listing; App\Support\Crest; seeder media
+                 measured with a JPEG header reader.
+     Findings    The crest is now served at an appropriate size (18 KB for a
+                 74px mark, down from 331 KB). Department hero images exist
+                 at ~160 KB each. Focal-point handling exists
+                 (Masthead::focus, hero_focal).
+                 Remaining: no WebP/AVIF variants for photographs (only the
+                 crest has sized copies, and those are PNG); aspect ratios
+                 are set per component rather than from a shared token, which
+                 the Master Prompt's design-system section asks for.
+     Impact      MEDIUM
+     Confidence  HIGH on sizes; LOW on cropping quality, which needs eyes.
+
+--------------------------------------------------------------------------
+E.8  Internal-page design and consistency
+     Status      PARTIALLY SATISFACTORY
+     Evidence    0 templates carry their own pixel width; article-head and
+                 article-foot shared by two page types; .acad-dept rows
+                 reused by both the Academics index and the faculty page.
+     Findings    The structural consistency work is real and measurable. The
+                 two article pages, which had visibly drifted, are now one
+                 implementation used twice.
+     Impact      HIGH
+     Confidence  MEDIUM (structure verified; appearance not)
+
+--------------------------------------------------------------------------
+E.9  Responsive behaviour
+     Status      PARTIALLY SATISFACTORY
+     Evidence    58 @media blocks in app.css. During the implementation work,
+                 Chromium (via Playwright) rendered hand-assembled static HTML
+                 using the real compiled stylesheet at 1440/1280/900/820/560/
+                 520/390/320px for the academics, downloads, notices, article
+                 and faculty layouts: no element past the viewport at any
+                 width, and every interactive target >= 24x24px.
+     Findings    Four real responsive faults were found and fixed by that
+                 measuring, including notice metadata running 58px past a
+                 320px screen.
+     Weakness    **17 distinct max-width breakpoints remain** (420, 479, 520,
+                 560, 600, 640, 720, 760, 800, 820, 860, 900, 940, 1000,
+                 1024, 1060, 1180). This is the one design scale not
+                 consolidated, and it is recorded as deliberate: changing a
+                 breakpoint changes layout at a real device width rather than
+                 by a pixel, so it needs its own pass.
+     Not verified  The real application has never been rendered at any
+                 viewport. The static harnesses reproduced the markup by hand.
+     Impact      HIGH
+     Confidence  MEDIUM
+
+--------------------------------------------------------------------------
+E.10 Accessibility
+     Status      PARTIALLY SATISFACTORY - strong evidence, but NOT a
+                 compliance claim
+     Evidence    Re-run during this audit against the current tree:
+                   - contrast sweep: 0 rule/scheme pairs under 4.5:1
+                   - 0 buttons without an accessible name
+                   - 0 icon-only links without an accessible name
+                   - 0 positive tabindex
+                   - 0 click handlers on a div
+                   - 2 reported "images without alt" - both FALSE POSITIVES,
+                     being the literal text "<img>" inside a Blade comment in
+                     components/hero.blade.php lines 23 and 25
+                 Plus: 24 :focus-visible rules (was 11), 7
+                 prefers-reduced-motion blocks, a skip link in the layout, and
+                 tests/Feature/AccessiblePassTest.php enforcing form-control
+                 names, image alt, heading order and target size in CI.
+     Findings    Specific fixes: three dark-scheme contrast failures at
+                 2.54:1; two search fields with only a placeholder; two
+                 honeypots announced to screen readers; a 21px target; a
+                 ticker that could only be paused with a mouse (WCAG 2.2.2 is
+                 Level A); two animations with no reduced-motion stop.
+     NOT claimed No automated accessibility tool (axe, Lighthouse, WAVE) was
+                 run. No screen reader was used. No keyboard walkthrough of
+                 the real site was performed. **This is not a WCAG 2.2 AA
+                 conformance claim** - it is a set of specific, measured
+                 findings against specific success criteria.
+     Impact      HIGH
+     Confidence  HIGH on what was measured; the unmeasured area is large.
+
+--------------------------------------------------------------------------
+E.11 Performance
+     Status      PARTIALLY SATISFACTORY / NOT VERIFIED
+     Evidence    Built asset sizes read from disk (B.3); image sizes measured;
+                 hero loading attributes read from source.
+     Findings    JS is 55.3 KB and CSS 200.2 KB uncompressed. 1.3 kB of JS
+                 was removed with the count-up. The crest fix removed 313 KB
+                 from the first paint of every page. The hero uses
+                 fetchpriority/eager/lazy correctly.
+     Concerns    The 200 KB stylesheet is large for a site this size and is
+                 one monolithic file with no route-level splitting. 2.3 MB of
+                 font files are deployed (subset on fetch, so the per-visit
+                 cost is much lower but was not measured).
+     NOT claimed No Lighthouse run. No Core Web Vitals measurement. No
+                 network trace. No real-world load test. Any claim about LCP,
+                 CLS or load time would be invented.
+     Impact      MEDIUM
+     Confidence  MEDIUM on sizes; NONE on real-world performance.
+
+--------------------------------------------------------------------------
+E.12 SEO and metadata
+     Status      VERIFIED GOOD (by code inspection)
+     Evidence    resources/views/components/seo.blade.php;
+                 app/Http/Controllers/SitemapController.php; public/robots.txt.
+     Findings    Per-page title and description, canonical URL, full Open
+                 Graph set, twitter:card summary_large_image, og:locale from
+                 the app locale. JSON-LD structured data is pushed by
+                 news/show (NewsArticle), research/show (ScholarlyArticle)
+                 and events/show. The sitemap enumerates pages, faculties,
+                 departments, people, notices, news, events, research and
+                 galleries, and is cached for six hours. robots.txt
+                 disallows /admin and /search and points at the sitemap.
+     Gap         No structured data for the organisation itself on the home
+                 page beyond what components/seo.blade.php emits, and no
+                 BreadcrumbList markup despite breadcrumbs being present on
+                 most pages.
+     Impact      MEDIUM
+     Confidence  HIGH
+
+--------------------------------------------------------------------------
+E.13 Interaction states and usability
+     Status      VERIFIED GOOD (by code inspection and targeted rendering)
+     Evidence    148 :hover and 24 :focus-visible rules in the current file;
+                 disabled-control rules present; Chromium measurement during
+                 #136 confirmed 2px solid #0d6b3c at 3px offset on a page and
+                 #e2c368 in the footer.
+     Findings    Before this work there were 145 :hover rules against 11
+                 :focus-visible and nothing at all for :disabled. There are
+                 now rings on every link, button, summary and [role=button],
+                 switching to gold where green would disappear into the
+                 chrome or a photograph; a disabled state; and a
+                 double-submit guard on the contact form, which previously
+                 had no loading state and could be submitted repeatedly.
+                 Zero href="#" anywhere in the templates.
+     Not verified  Hover/active behaviour on touch devices; the Livewire
+                 forms' loading states under real latency.
+     Impact      HIGH
+     Confidence  MEDIUM-HIGH
+
+--------------------------------------------------------------------------
+E.14 Maintainability of the frontend
+     Status      PARTIALLY SATISFACTORY
+     Evidence    app.css is 3,132 lines in a single file; 42 Blade components;
+                 four tokenised scales; 81 feature test files, 649 it() blocks.
+     Findings    Strong: four design scales now exist where there were none,
+                 and eight test files are *sweeps* that enforce a rule across
+                 the whole stylesheet rather than checking one example -
+                 PaletteContrastTest, AccessiblePassTest, FooterSpeaksGreenTest,
+                 AScaleNotAHeapTest, ThreeElevationsTest, TheTypeScaleTest,
+                 TheStatesAControlHasTest, TheCrestAtItsOwnSizeTest. A new
+                 rule that breaks a convention fails in CI.
+                 Weak: one 3,132-line stylesheet with no file-level
+                 organisation is hard to navigate; 17 unconsolidated
+                 breakpoints; and some components still carry long inline
+                 Tailwind class strings alongside the hand-written CSS, so
+                 there are two places to look for a given component's styling.
+     Impact      MEDIUM
+     Confidence  HIGH
+
+--------------------------------------------------------------------------
+E.15 Compatibility with Laravel architecture and production deployment
+     Status      VERIFIED GOOD
+     Evidence    .github/workflows/ci.yml and deploy-assets.yml read in full;
+                 origin/deploy inspected and diffed against origin/main.
+     Findings    No framework change, no new runtime dependency, no change to
+                 routing conventions, models, migrations (one additive
+                 migration), authentication or the media library. New code
+                 follows existing conventions (App\Support\*, x-ui.*
+                 components). Pint and Larastan level 5 both pass in CI.
+                 The deployment path is sound and automatic: CI builds assets
+                 and publishes a `deploy` branch with compiled public/build
+                 included, appending to that branch's history so cPanel's
+                 fast-forward pull keeps working. Verified that deploy's
+                 source tree currently matches main exactly.
+     One risk    The added migration writes to the `pages` table. It is
+                 guarded on the exact prior text, so it will not overwrite an
+                 edited introduction - but it is still a content-touching
+                 migration and should be noted before running migrations on
+                 production.
+     Impact      HIGH
+     Confidence  HIGH
+
+
+================================================================================
+F. FUNCTIONALITY AND PRODUCTION RISKS
+================================================================================
+
+F.1  Confirmed - a correction to earlier advice
+
+  I previously advised you that the `deploy` branch needed updating before
+  anything could reach staging. Verified during this audit: it does not.
+  CI publishes it automatically on every push to main, and its source tree is
+  currently identical to main's. Acting on my earlier advice (manually
+  force-updating the deploy branch) would have risked breaking the
+  fast-forward pull that cPanel depends on, which the workflow comments
+  specifically warn against.
+
+F.2  Confirmed issues
+
+  1. The leadership section on the home page will not render until a real
+     message is entered in the admin panel. This is correct behaviour (the
+     alternative was fabricated quotes attributed to named people) but it
+     will look like a missing section on first view of staging.
+     Action: enter the Vice-Chancellor's and Chairman's real messages.
+
+  2. `admission-eligibility` is a published-but-hidden page with a title and
+     no body. Reachable by direct URL.
+     Action: write the eligibility text or unpublish the page.
+
+  3. Hero slides carry demo photography (database/seeders/media/showcase/
+     hero-*.jpg, 1920x940). Whether the live site shows these or real
+     uploads depends on what has been uploaded in the panel - which this
+     audit could not check, having no database access.
+
+  4. Alumni testimonials are seeded placeholders.
+
+  5. Four @fontsource packages and the alpinejs npm package are declared but
+     unused. No runtime effect; install/repo weight only.
+
+F.3  Possible risks requiring verification
+
+  1. NOTHING HAS BEEN SEEN RENDERED. This is the single largest risk in this
+     report. Every visual judgement in the work so far rests on static HTML
+     assembled by hand with the real stylesheet. A Blade template can emit
+     different markup than the harness assumed.
+
+  2. The mobile drawer has no focus trap that I could find. If a keyboard
+     user opens it, focus may escape to the page behind it. Not verified
+     either way.
+
+  3. Running text is justified site-wide with hyphens:auto as the safeguard.
+     The headless Chromium used during the work has no hyphenation
+     dictionary, so the test renders show wider word gaps than a real browser
+     will. Whether justification looks right at the new 18px reading size is
+     unverified and is a judgement call.
+
+  4. The contrast sweep's blind spot (E.4) means a future colour-only rule
+     could regress without CI noticing.
+
+  5. 17 unconsolidated breakpoints mean layout behaviour between, say, 600px
+     and 640px is governed by rules written at different times by different
+     reasoning. No fault is confirmed; it is simply unverified territory.
+
+  6. Publishing an alumnus's personal WhatsApp number (#132) is now live
+     behaviour wherever one has been entered. The field has always sat under
+     "Contact & visibility" beside three published fields, so the intent is
+     clear, but a phone number is more exposed than a LinkedIn URL and will
+     be scraped. This is a policy decision, not a bug.
+
+F.4  No evidence found of
+
+  - conflicting CSS frameworks (Tailwind only; no Bootstrap)
+  - a framework migration or any change to the Laravel architecture
+  - hardcoded mock content replacing dynamic content (the opposite: #130
+    removed fabricated content in favour of real fields)
+  - broken asset references (every asset() path in templates resolves to a
+    file that exists, or to a media-library URL)
+  - uncommitted work needing preservation (working tree clean, no stashes)
+
+
+================================================================================
+G. ORIGINAL MASTER PROMPT COMPLIANCE
+================================================================================
+
+  Section                                    Classification
+  -----------------------------------------  --------------------------------
+  3  Inspect the existing project            Implemented and verified
+  4  Distinctive design direction            PARTIALLY IMPLEMENTED. The crest
+                                             was inspected and the primary
+                                             colour confirmed to come from it.
+                                             No deliberate art-direction pass
+                                             was performed; the supporting
+                                             colour is not from the crest.
+  5  Typography art-directed                 PARTIALLY IMPLEMENTED. The system
+                                             is now real (98 sizes -> 10
+                                             steps). Whether the result is
+                                             "art-directed" is unverified.
+  6A Institutional header                    Implemented, not adequately
+                                             verified (never seen rendered)
+  6B Hero section                            PARTIALLY IMPLEMENTED. Engineering
+                                             done; photography is demo stock.
+  6C Academic programs                       Implemented and verified (tests)
+  6D News and announcements                  Implemented and verified (tests)
+  6E Leadership and identity                 Implemented and verified. The
+                                             fabricated-message fault was the
+                                             most serious finding of the work.
+  6F Research and academic life              PARTIALLY IMPLEMENTED. Research
+                                             index remains a 3-column card
+                                             grid; it was not given the
+                                             editorial treatment Academics and
+                                             Downloads received.
+  6G Statistics                              Implemented and verified. The
+                                             count-up was removed and the
+                                             fabricated-zero bug fixed.
+  6H Footer                                  Implemented and verified
+  7  Consistency across the site             Implemented and verified for
+                                             academics, articles, notices,
+                                             downloads, admissions, contact,
+                                             faculty/leadership. Forms partly.
+  8  Eliminate generic template design       PARTIALLY IMPLEMENTED. Shadows,
+                                             radii, repeated cards and
+                                             fabricated content addressed. The
+                                             remaining three-column grids on
+                                             the news/research/events/gallery/
+                                             alumni indexes were judged
+                                             image-led and left; that judgement
+                                             is unverified visually.
+  9  Photography and visual assets           NOT IMPLEMENTED. Blocked on real
+                                             institutional photography. Only
+                                             the crest was optimised.
+  10 Real design system                      PARTIALLY IMPLEMENTED. Colour,
+                                             typography, spacing, content
+                                             widths, borders, radii, shadows,
+                                             motion and focus indicators are
+                                             tokenised. NOT tokenised:
+                                             breakpoints (17 distinct), grid
+                                             behaviour, image aspect ratios,
+                                             layering/stacking (z-index is
+                                             ad-hoc).
+  11 Responsive design                       Implemented but NOT ADEQUATELY
+                                             VERIFIED - harness rendering only,
+                                             never the real application.
+  12 Interaction design and motion           Implemented and verified
+  13 Accessibility, readability, performance Accessibility: implemented,
+                                             strong evidence, not a compliance
+                                             claim. Performance: partially -
+                                             real measurement never taken. SEO
+                                             preserved and extended.
+  14 Preserve the existing application       Implemented and verified
+  15 Engineering standards                   Implemented and verified (Pint,
+                                             Larastan L5, 718 tests, all green)
+  16 Implementation workflow phases          Phases 1-6 and 8 done. Phase 7
+                                             (responsive refinement) partial.
+                                             Phase 9 (visual QA) NOT DONE.
+                                             Phase 10 (final verification)
+                                             NOT DONE.
+  17 Visual quality gate                     PARTIALLY RUN. The measurable
+                                             questions (6, 7, 11, 12, 13) were
+                                             answered with evidence. The
+                                             questions that need eyes (1, 2,
+                                             3, 4, 5, 9, 10, 14) CANNOT BE
+                                             DETERMINED from this environment.
+  18 Definition of done                      NOT MET - because 17 is not
+                                             fully answerable here.
+  19 How you must work                       Followed, with one self-reported
+                                             failure: the work proceeded
+                                             bottom-up from measurable faults
+                                             rather than top-down from a design
+                                             direction, and sections 4, 5, 8,
+                                             10 and 12 were not opened until
+                                             late in the process.
+
+
+================================================================================
+H. HIGHEST-PRIORITY REMAINING WORK
+================================================================================
+
+H.1  Launch blockers - do these before the main domain
+
+  1. LOOK AT THE SITE. Deploy the current `deploy` branch to staging and open
+     it. Nothing in this entire body of work has been seen rendered by a
+     human or by a browser running the real application. This is the single
+     highest-value action available and it costs nothing.
+
+  2. Enter the real leadership messages in the admin panel, or the home page
+     will be missing its leadership section.
+
+  3. Replace the hero photography with real NPIUB campus images at 2560px
+     wide. This is the first thing every visitor sees.
+
+  4. Resolve `admission-eligibility`: write it or unpublish it.
+
+  5. Walk the site once with a keyboard only, checking in particular that
+     focus does not escape the open mobile drawer.
+
+H.2  Three decisions that are yours, not mine
+
+  1. Justified body text - keep, or go ragged-right on the article pages?
+  2. The supporting colour - keep the invented gold, or move to the crest's
+     red/blue? (This would change the whole site's character.)
+  3. Publishing alumni WhatsApp numbers - keep, remove from the page, or
+     remove the field from the panel?
+
+H.3  Worthwhile after launch
+
+  6. Run Lighthouse and an automated accessibility tool against the live
+     site, so that performance and conformance can be stated rather than
+     estimated.
+  7. Consolidate the 17 breakpoints onto a scale, with measurement at each
+     affected width.
+  8. Give the research index the editorial treatment the academics index and
+     downloads received (Master Prompt 6F).
+  9. Tokenise the remaining design-system items: breakpoints, image aspect
+     ratios, z-index layering.
+  10. Add BreadcrumbList structured data and organisation-level JSON-LD.
+  11. Serve photographs as WebP with sized variants, as the crest now is.
+  12. Remove the five unused npm dependencies.
+  13. Consider splitting the 3,132-line stylesheet into files by concern.
+
+
+================================================================================
+I. WHAT COULD NOT BE VERIFIED
+================================================================================
+
+I.1  The application cannot be booted in this environment
+
+  `vendor/` is not installed and cannot be installed: Composer has no
+  credential for github.com here. Therefore:
+    - no page was rendered by the real application
+    - no test was run locally
+    - no route was exercised against a real database
+    - `php artisan` is unavailable
+
+I.2  No browser access to a running site
+
+  No staging URL was available and no development server is running. I did
+  not start one, per the inspection-only instruction.
+
+  What visual evidence does exist, and its exact nature: during the
+  implementation work, Playwright-driven Chromium rendered **hand-assembled
+  static HTML files** that used the **real compiled stylesheet**. This
+  verifies CSS behaviour - widths, overflow, target sizes, computed colours,
+  focus rings - but it does NOT verify that the Blade templates emit the
+  markup those harnesses assumed. Every "measured in Chromium" statement in
+  this report and in the commit history carries that caveat.
+
+I.3  Test results are from CI, not from this machine
+
+  The figure "718 passed, 2,749 assertions" is read from the GitHub Actions
+  job log for commit 28ff0f6 on main. I did not run the suite.
+
+I.4  No database access
+
+  I could not check what content actually exists on staging or production:
+  whether real hero images have been uploaded, whether leadership messages
+  have been written, how many notices or news items exist, or whether any
+  faculty has a vision/mission entered. All content observations in this
+  report are about seeders and schema, not live data.
+
+I.5  Not measured, and not claimed
+
+  Lighthouse scores. Core Web Vitals. Real page weight over a network. Screen
+  reader behaviour. Automated accessibility scanning (axe/WAVE). Cross-browser
+  rendering. Real device testing. Touch interaction. Print styles.
+
+I.6  No pre-redesign visual baseline
+
+  There are no "before" screenshots, so improvement cannot be demonstrated
+  visually - only described from the code and the commit history.
+
+I.7  Self-assessment bias
+
+  As stated at the top: I authored the work being audited. Section E's
+  "verified good" ratings are confined to things with a reproducible
+  measurement attached. Everything aesthetic is marked unverified.
+
+
+================================================================================
+J. RECOMMENDED NEXT STEP
+================================================================================
+
+Deploy the existing `deploy` branch to staging and look at the site.
+
+Rationale:
+  - It is already built and current (A.3), so this costs nothing and risks
+    nothing. No code change, no branch surgery, no force-push.
+  - It converts the largest unknown in this report - 3,959 lines of changes
+    that no one has seen rendered - into evidence.
+  - Six of the eight Master Prompt quality-gate questions that remain
+    unanswerable (G, section 17) become answerable the moment you open it.
+  - It will immediately surface the three content gaps (leadership messages,
+    hero photography, eligibility page) in the place where they matter.
+
+What to look at first, in order: the home page hero; whether the leadership
+section is present or absent; the Academics page and one faculty page; one
+news article; the site on a phone; and the masthead when scrolling up.
+
+I have NOT performed this step. It requires deployment, which is outside the
+inspection-only scope of this task.
+
+================================================================================
+END OF REPORT
+================================================================================

@@ -1,0 +1,78 @@
+includes:
+    - vendor/larastan/larastan/extension.neon
+
+parameters:
+    paths:
+        - app
+        - database
+        - routes
+
+    # Level 5 is a sensible, productive baseline for a fresh Laravel app.
+    # We can ratchet this up toward 8 as the codebase matures.
+    level: 5
+
+    reportUnmatchedIgnoredErrors: false
+
+    ignoreErrors:
+        # medialibrary's fluent media-conversion chain (->width()->format()
+        # ->nonQueued()) is resolved via __call; Larastan mis-infers it as an
+        # ImageDriver. These calls are valid on Spatie\MediaLibrary Conversion.
+        - identifier: method.notFound
+          message: '#Call to an undefined method Spatie\\Image\\Drivers\\ImageDriver::#'
+
+        # --- Framework-magic false positives -------------------------------
+        # Larastan cannot statically see Eloquent relationships/attributes,
+        # Livewire & Filament component state, or MediaLibrary trait methods
+        # resolved at runtime, and flags a few harmless style nitpicks. None
+        # of these are runtime errors — the application runs on all of them.
+        # Scoped per file + identifier so real issues elsewhere still surface.
+        - identifier: argument.unresolvableType
+          path: app/Console/Commands/DataAudit.php
+        - identifier: property.notFound
+          path: app/Console/Commands/DataAudit.php
+        - identifier: nullsafe.neverNull
+          path: app/Console/Commands/DataAudit.php
+        - identifier: method.notFound
+          path: app/Console/Commands/DataAudit.php
+        - identifier: property.notFound
+          path: app/Filament/Pages/AcademicLeadership.php
+        - identifier: property.notFound
+          path: app/Filament/Pages/HomepageSettings.php
+        - identifier: property.notFound
+          path: app/Filament/Pages/AdmissionsSettings.php
+        - identifier: return.unusedType
+          path: app/Filament/Pages/AdmissionsSettings.php
+        - identifier: property.notFound
+          path: app/Filament/Pages/ColourSettings.php
+        - identifier: property.notFound
+          path: app/Filament/Pages/ContactSettings.php
+        - identifier: return.unusedType
+          path: app/Filament/Pages/ContactSettings.php
+        - identifier: return.unusedType
+          path: app/Filament/Resources/AcademicTerms/Schemas/AcademicTermForm.php
+        - identifier: return.unusedType
+          path: app/Filament/Resources/Departments/Schemas/DepartmentForm.php
+        - identifier: return.unusedType
+          path: app/Filament/Resources/People/Schemas/PersonForm.php
+        - identifier: method.notFound
+          path: app/Http/Controllers/DepartmentController.php
+        - identifier: method.notFound
+          path: app/Http/Controllers/PageController.php
+        - identifier: property.notFound
+          path: app/Livewire/AdmissionInquiryForm.php
+        - identifier: property.notFound
+          path: app/Livewire/SiteSearch.php
+        - identifier: property.notFound
+          path: app/Models/Department.php
+        - identifier: return.type
+          path: app/Models/Page.php
+        - identifier: method.notFound
+          path: database/migrations/2026_08_11_000004_add_hierarchy_and_menu_to_pages.php
+        - identifier: method.notFound
+          path: database/migrations/2026_08_19_000001_add_office_assignment_to_people.php
+        - identifier: isset.offset
+          path: database/seeders/ShowcaseContentSeeder.php
+        - identifier: property.notFound
+          path: database/seeders/ShowcaseContentSeeder.php
+        - identifier: method.notFound
+          path: database/seeders/ShowcaseContentSeeder.php
